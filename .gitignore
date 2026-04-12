@@ -1,0 +1,31 @@
+# Windows-specific files
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+ehthumbs.db
+LosslessCopy.db
+
+# User settings (contains machine-specific paths)
+.arw-preview-settings.json
+
+# IDE files
+.vscode/
+.history/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.idea/
+
+# PowerShell / Logs / Temp files
+*.log
+*.tmp
+*.temp
+debug.txt
+
+# Common build/cache files (just in case)
+bin/
+obj/
+out/
+dist/
+node_modules/

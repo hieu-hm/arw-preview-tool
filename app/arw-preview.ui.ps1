@@ -1,0 +1,242 @@
+﻿$reader = New-Object System.Xml.XmlNodeReader $xaml
+$script:Window = [Windows.Markup.XamlReader]::Load($reader)
+$script:PreviewImage = $script:Window.FindName("PreviewImage")
+$script:PreviewOverlayBorder = $script:Window.FindName("PreviewOverlayBorder")
+$script:PreviewOverlayText = $script:Window.FindName("PreviewOverlayText")
+$script:ShowOverlayCheckBox = $script:Window.FindName("ShowOverlayCheckBox")
+$script:EmptyText = $script:Window.FindName("EmptyText")
+$script:DetailsText = $script:Window.FindName("DetailsText")
+$script:SourceText = $script:Window.FindName("SourceText")
+$script:ExifText = $script:Window.FindName("ExifText")
+$script:AnalysisText = $script:Window.FindName("AnalysisText")
+$script:CountText = $script:Window.FindName("CountText")
+$script:FileList = $script:Window.FindName("FileList")
+$script:PreviewBorder = $script:Window.FindName("PreviewBorder")
+$script:PreviewHost = $script:Window.FindName("PreviewHost")
+$script:AppStatusText = $script:Window.FindName("AppStatusText")
+$script:QualityFastButton = $script:Window.FindName("QualityFastButton")
+$script:QualityBalancedButton = $script:Window.FindName("QualityBalancedButton")
+$script:QualitySharpButton = $script:Window.FindName("QualitySharpButton")
+$script:FailFolderButton = $script:Window.FindName("FailFolderButton")
+$script:ToggleFailButton = $script:Window.FindName("ToggleFailButton")
+$script:MoveFailedButton = $script:Window.FindName("MoveFailedButton")
+$script:FailFolderText = $script:Window.FindName("FailFolderText")
+$script:ShowInfoCheckBox = $script:Window.FindName("ShowInfoCheckBox")
+$script:InfoPanelBorder = $script:Window.FindName("InfoPanelBorder")
+$script:InfoPanelSplitter = $script:Window.FindName("InfoPanelSplitter")
+$script:InfoSplitterRow = $script:Window.FindName("InfoSplitterRow")
+$script:InfoPanelRow = $script:Window.FindName("InfoPanelRow")
+$browseButton = $script:Window.FindName("BrowseButton")
+$refreshButton = $script:Window.FindName("RefreshButton")
+
+$transformGroup = New-Object System.Windows.Media.TransformGroup
+$script:PreviewScaleTransform = New-Object System.Windows.Media.ScaleTransform(1.0, 1.0)
+$script:PreviewTranslateTransform = New-Object System.Windows.Media.TranslateTransform(0.0, 0.0)
+[void]$transformGroup.Children.Add($script:PreviewScaleTransform)
+[void]$transformGroup.Children.Add($script:PreviewTranslateTransform)
+$script:PreviewImage.RenderTransform = $transformGroup
+$script:PreviewImage.RenderTransformOrigin = New-Object System.Windows.Point(0.0, 0.0)
+Set-PreviewCursor
+Update-QualityButtons
+Update-InfoPanelVisibility
+Update-FailFolderText
+Update-PreviewOverlayVisibility
+
+if ($browseButton) {
+    $browseButton.Add_Click({ Select-Folder })
+}
+if ($refreshButton) {
+    $refreshButton.Add_Click({
+        try {
+            Refresh-Items -Path $script:CurrentFolder
+        } catch {
+            [System.Windows.MessageBox]::Show($_.Exception.Message, "ARW Quick Preview") | Out-Null
+        }
+    })
+}
+if ($script:FailFolderButton) {
+    $script:FailFolderButton.Add_Click({ Select-FailFolder })
+}
+if ($script:QualityFastButton) {
+    $script:QualityFastButton.Add_Click({
+        Apply-QualityPreset -PresetName "Fast"
+        Update-QualityButtons
+        $script:RenderedPreviewKey = $null
+        if ($script:FileList.SelectedItem) {
+            Update-Preview
+        }
+    })
+}
+if ($script:QualityBalancedButton) {
+    $script:QualityBalancedButton.Add_Click({
+        Apply-QualityPreset -PresetName "Balanced"
+        Update-QualityButtons
+        $script:RenderedPreviewKey = $null
+        if ($script:FileList.SelectedItem) {
+            Update-Preview
+        }
+    })
+}
+if ($script:QualitySharpButton) {
+    $script:QualitySharpButton.Add_Click({
+        Apply-QualityPreset -PresetName "Sharp"
+        Update-QualityButtons
+        $script:RenderedPreviewKey = $null
+        if ($script:FileList.SelectedItem) {
+            Update-Preview
+        }
+    })
+}
+if ($script:ToggleFailButton) {
+    $script:ToggleFailButton.Add_Click({ Toggle-FailSelection })
+}
+if ($script:MoveFailedButton) {
+    $script:MoveFailedButton.Add_Click({ Move-FailedSelections })
+}
+if ($script:ShowInfoCheckBox) {
+    $script:ShowInfoCheckBox.Add_Click({
+        $script:ShowInfoPanel = [bool]$script:ShowInfoCheckBox.IsChecked
+        Update-InfoPanelVisibility
+        Save-AppSettings
+    })
+}
+if ($script:ShowOverlayCheckBox) {
+    $script:ShowOverlayCheckBox.Add_Click({
+        $script:ShowPreviewOverlay = [bool]$script:ShowOverlayCheckBox.IsChecked
+        Update-PreviewOverlayVisibility
+        Save-AppSettings
+    })
+}
+if ($script:FileList) {
+    $script:FileList.Add_SelectionChanged({ Update-Preview })
+    $script:FileList.Add_PreviewKeyDown({
+        switch ($_.Key) {
+            "Delete" {
+                Toggle-FailSelection
+                $_.Handled = $true
+            }
+        }
+    })
+}
+$script:Window.Add_Loaded({
+    if ($script:FileList.Items.Count -gt 0 -and $script:FileList.SelectedIndex -lt 0) {
+        $script:FileList.SelectedIndex = 0
+    }
+    Update-PreviewLayout
+    Focus-FileList
+    Set-AppStatus -Status "Ready"
+})
+$script:PreviewBorder.Add_SizeChanged({
+    Update-PreviewLayout
+    if ($script:PreviewZoom -gt 1.0) {
+        Clamp-PreviewTranslation
+    }
+})
+$script:InfoPanelBorder.Add_SizeChanged({
+    if ($script:ShowInfoPanel -and $script:InfoPanelBorder.ActualHeight -gt 0) {
+        $script:InfoPanelHeight = [Math]::Max(140.0, [double]$script:InfoPanelBorder.ActualHeight)
+    }
+})
+$script:PreviewImage.Add_MouseLeftButtonDown({
+    if (-not $script:PreviewImage.Source) {
+        return
+    }
+
+    $position = $_.GetPosition($script:PreviewHost)
+    if ($_.ClickCount -ge 2) {
+        Reset-PreviewZoom
+        $_.Handled = $true
+        return
+    }
+
+    if ($script:PreviewZoom -le 1.0) {
+        Zoom-PreviewAtPoint -HostPoint $position
+    } else {
+        Start-PreviewPan -HostPoint $position
+    }
+
+    $_.Handled = $true
+})
+$script:PreviewImage.Add_MouseMove({
+    if ($script:IsPanningPreview) {
+        Update-PreviewPan -HostPoint ($_.GetPosition($script:PreviewHost))
+        $_.Handled = $true
+    }
+})
+$script:PreviewImage.Add_MouseLeftButtonUp({
+    if ($script:IsPanningPreview) {
+        Stop-PreviewPan
+        $_.Handled = $true
+    }
+})
+$script:PreviewImage.Add_LostMouseCapture({ Stop-PreviewPan })
+$script:PreviewHost.Add_MouseWheel({
+    if (-not $script:PreviewImage.Source) {
+        return
+    }
+
+    Step-PreviewZoomAtPoint -HostPoint ($_.GetPosition($script:PreviewHost)) -WheelDelta $_.Delta
+    $_.Handled = $true
+})
+$script:Window.Add_PreviewKeyDown({
+    switch ($_.Key) {
+        "Escape" {
+            Reset-PreviewZoom
+            $_.Handled = $true
+        }
+    }
+})
+$script:Window.Add_Closing({
+    param($sender, $e)
+
+    if ($script:SkipPendingFailPromptOnClose) {
+        Save-AppSettings
+        return
+    }
+
+    $pendingFailedItems = Get-PendingFailedItems
+    if ($pendingFailedItems.Count -le 0) {
+        Save-AppSettings
+        return
+    }
+
+    $e.Cancel = $true
+    $choice = Show-PendingFailedItemsDialog -FailedCount $pendingFailedItems.Count
+
+    switch ($choice) {
+        "close_anyway" {
+            $script:SkipPendingFailPromptOnClose = $true
+            Save-AppSettings
+            $script:Window.Dispatcher.BeginInvoke([action]{
+                $script:Window.Close()
+            }) | Out-Null
+        }
+        "move_and_close" {
+            try {
+                $moveSucceeded = Move-FailedSelections -ThrowOnError
+                if ($moveSucceeded) {
+                    $script:SkipPendingFailPromptOnClose = $true
+                    Save-AppSettings
+                    $script:Window.Dispatcher.BeginInvoke([action]{
+                        $script:Window.Close()
+                    }) | Out-Null
+                }
+            } catch {
+                [System.Windows.MessageBox]::Show($_.Exception.Message, "ARW Quick Preview") | Out-Null
+                Set-AppStatus -Status "Ready"
+            }
+        }
+        default {
+            Set-AppStatus -Status "Close cancelled."
+            Save-AppSettings
+        }
+    }
+})
+
+try {
+    Refresh-Items -Path $FolderPath
+    [void]$script:Window.ShowDialog()
+} catch {
+    [System.Windows.MessageBox]::Show($_.Exception.Message, "ARW Quick Preview") | Out-Null
+    exit 1
+}

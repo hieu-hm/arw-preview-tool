@@ -140,7 +140,7 @@
         <Button x:Name="FailFolderButton"
                 Grid.Column="3"
                 Margin="0,0,8,0"
-                Content="Set Fail Folder"
+                Content="Set Reject Folder"
                 Padding="14,8"
                 Background="#FF5A4A2D"
                 BorderBrush="#FF5A4A2D"
@@ -149,7 +149,7 @@
         <Button x:Name="ToggleFailButton"
                 Grid.Column="4"
                 Margin="0,0,8,0"
-                Content="Toggle Fail"
+                Content="Toggle Reject"
                 Padding="14,8"
                 Background="#FF7A2E2E"
                 BorderBrush="#FF7A2E2E"
@@ -158,7 +158,7 @@
         <Button x:Name="MoveFailedButton"
                 Grid.Column="5"
                 Margin="0,0,8,0"
-                Content="Move Failed"
+                Content="Move Rejected"
                 Padding="14,8"
                 Background="#FF7A2E2E"
                 BorderBrush="#FF7A2E2E"
@@ -196,7 +196,7 @@
                    FontSize="12"
                    Foreground="#FFCDAA7D"
                    TextWrapping="Wrap"
-                   Text="Fail folder: not set" />
+                   Text="Reject folder: not set" />
       </Grid>
     </Border>
 
@@ -392,7 +392,7 @@
           <TextBlock Margin="0,10,0,0"
                      FontSize="12"
                      Foreground="#FF9A9A9A"
-                     Text="Keys: Up/Down = previous/next image, Delete = toggle fail mark, mouse wheel = zoom in/out, click preview = zoom to 100%, drag = pan, double-click/Esc = reset zoom." />
+                     Text="Keys: Up/Down = previous/next image, Delete/Space = toggle reject mark, mouse wheel = zoom in/out, click preview = zoom to 100%, drag = pan, double-click/Esc = reset zoom." />
         </StackPanel>
       </ScrollViewer>
     </Border>

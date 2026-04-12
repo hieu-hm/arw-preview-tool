@@ -280,14 +280,14 @@ function Update-FailFolderText {
 
     $activeFailFolder = Get-ActiveFailFolderPath
     if ([string]::IsNullOrWhiteSpace($activeFailFolder)) {
-        $script:FailFolderText.Text = "Fail folder: not set"
+        $script:FailFolderText.Text = "Reject folder: not set"
         return
     }
 
     $label = if (-not [string]::IsNullOrWhiteSpace($script:FailDestinationFolder)) {
-        "Fail folder: {0}" -f $activeFailFolder
+        "Reject folder: {0}" -f $activeFailFolder
     } else {
-        "Fail folder: {0} (default)" -f $activeFailFolder
+        "Reject folder: {0} (default)" -f $activeFailFolder
     }
     $script:FailFolderText.Text = $label
 }
@@ -360,7 +360,7 @@ function Show-PendingFailedItemsDialog {
     [xml]$dialogXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pending Failed Images"
+        Title="Pending Rejected Images"
         Width="460"
         Height="220"
         WindowStartupLocation="CenterOwner"
@@ -377,7 +377,7 @@ function Show-PendingFailedItemsDialog {
 
     <TextBlock FontSize="18"
                FontWeight="SemiBold"
-               Text="There are failed images not moved yet." />
+               Text="There are rejected images not moved yet." />
 
     <TextBlock x:Name="MessageText"
                Grid.Row="1"
@@ -432,7 +432,7 @@ function Show-PendingFailedItemsDialog {
     $cancelCloseButton = $dialog.FindName("CancelCloseButton")
 
     if ($messageText) {
-        $messageText.Text = "There are $FailedCount failed image group(s) still marked. Choose whether to close without moving, move them first, or cancel and keep the app open."
+        $messageText.Text = "There are $FailedCount rejected image group(s) still marked. Choose whether to close without moving, move them first, or cancel and keep the app open."
     }
 
     if ($closeAnywayButton) {
@@ -1794,7 +1794,7 @@ function Select-Folder {
 
 function Select-FailFolder {
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = "Choose a folder where failed image groups should be moved"
+    $dialog.Description = "Choose a folder where rejected image groups should be moved"
 
     $selectedPath = Get-ActiveFailFolderPath
     if ($selectedPath -and (Test-Path -LiteralPath $selectedPath -PathType Container)) {
@@ -1807,7 +1807,7 @@ function Select-FailFolder {
         $script:FailDestinationFolder = [System.IO.Path]::GetFullPath($dialog.SelectedPath)
         Update-FailFolderText
         Save-AppSettings
-        Set-AppStatus -Status ("Fail folder set: {0}" -f $script:FailDestinationFolder)
+        Set-AppStatus -Status ("Reject folder set: {0}" -f $script:FailDestinationFolder)
     }
 }
 
@@ -1844,11 +1844,11 @@ function Toggle-FailSelection {
     if ($failedGroups.ContainsKey($groupKey)) {
         [void]$failedGroups.Remove($groupKey)
         $item.IsFailed = $false
-        Set-AppStatus -Status ("Removed fail mark: {0}" -f $item.PrimaryName)
+        Set-AppStatus -Status ("Removed reject mark: {0}" -f $item.PrimaryName)
     } else {
         $failedGroups[$groupKey] = $true
         $item.IsFailed = $true
-        Set-AppStatus -Status ("Marked fail: {0}" -f $item.PrimaryName)
+        Set-AppStatus -Status ("Marked reject: {0}" -f $item.PrimaryName)
     }
 
     Refresh-FileListItems
@@ -1868,7 +1868,7 @@ function Move-FailedSelections {
 
     $failedItems = Get-PendingFailedItems
     if ($failedItems.Count -le 0) {
-        Set-AppStatus -Status "No failed items to move."
+        Set-AppStatus -Status "No rejected items to move."
         return $false
     }
 
@@ -1886,18 +1886,18 @@ function Move-FailedSelections {
 
     try {
         if ([string]::IsNullOrWhiteSpace($failFolder)) {
-            throw "Fail folder is not set."
+            throw "Reject folder is not set."
         }
 
         if ($script:CurrentFolder -and [string]::Equals(
                 [System.IO.Path]::GetFullPath($failFolder),
                 [System.IO.Path]::GetFullPath($script:CurrentFolder),
                 [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "Fail folder cannot be the same as the current image folder."
+            throw "Reject folder cannot be the same as the current image folder."
         }
 
         Ensure-Directory -Path $failFolder
-        Set-AppStatus -Status ("Moving failed items... {0}" -f $failedItems.Count)
+        Set-AppStatus -Status ("Moving rejected items... {0}" -f $failedItems.Count)
         Flush-Ui
 
         foreach ($failedItem in $failedItems) {

@@ -117,6 +117,10 @@ if ($script:FileList) {
                 Toggle-FailSelection
                 $e.Handled = $true
             }
+            "Space" {
+                Toggle-FailSelection
+                $e.Handled = $true
+            }
         }
     })
 }

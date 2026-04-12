@@ -10,10 +10,15 @@
     }
 
     $groups = @{}
+    $supportedExtensions = @($script:PreviewExtensions + $script:RawExtensions)
 
     Get-ChildItem -LiteralPath $resolved -File | ForEach-Object {
         $baseKey = [System.IO.Path]::GetFileNameWithoutExtension($_.Name).ToLowerInvariant()
         $extension = $_.Extension.ToLowerInvariant()
+
+        if ($supportedExtensions -notcontains $extension) {
+            return
+        }
 
         if (-not $groups.ContainsKey($baseKey)) {
             $groups[$baseKey] = [ordered]@{

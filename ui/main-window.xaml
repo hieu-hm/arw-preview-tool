@@ -392,7 +392,7 @@
           <TextBlock Margin="0,10,0,0"
                      FontSize="12"
                      Foreground="#FF9A9A9A"
-                     Text="Keys: Up/Down = previous/next image, Delete/Space = toggle reject mark, mouse wheel = zoom in/out, click preview = zoom to 100%, drag = pan, double-click/Esc = reset zoom." />
+                     Text="Keys: Up/Down = previous/next image, Delete/Space = toggle reject mark, mouse wheel = zoom in/out, click preview = zoom to 100%, click again or Esc = reset zoom." />
         </StackPanel>
       </ScrollViewer>
     </Border>

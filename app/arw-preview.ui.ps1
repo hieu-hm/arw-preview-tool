@@ -160,7 +160,7 @@ $script:PreviewImage.Add_MouseLeftButtonDown({
     if ($script:PreviewZoom -le 1.0) {
         Zoom-PreviewAtPoint -HostPoint $position
     } else {
-        Start-PreviewPan -HostPoint $position
+        Reset-PreviewZoom
     }
 
     $e.Handled = $true

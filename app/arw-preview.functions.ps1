@@ -30,7 +30,8 @@
         $groups[$baseKey].Files[$extension] = $_.FullName
     }
 
-    $items = foreach ($group in ($groups.GetEnumerator() | Sort-Object Key)) {
+    $items = @(
+        foreach ($group in ($groups.GetEnumerator() | Sort-Object Key)) {
         $previewPath = $null
         foreach ($extension in $script:PreviewExtensions) {
             if ($group.Value.Files.ContainsKey($extension)) {
@@ -88,8 +89,9 @@
             IsFailed        = $false
         }
     }
+    )
 
-    return ,$items
+    return $items
 }
 
 function Ensure-Directory {
@@ -343,7 +345,7 @@ function Refresh-FileListItems {
         return
     }
 
-    if ($null -ne $script:FileList.ItemsSource) {
+    if ($null -ne $script:FileList.ItemsSource -and [object]::ReferenceEquals($script:FileList.ItemsSource, $script:Items)) {
         try {
             $script:FileList.Items.Refresh()
             return
@@ -1749,7 +1751,7 @@ function Refresh-Items {
     Stop-PreviewPreloading
     Set-AppStatus -Status "Scanning folder..."
     Flush-Ui
-    $script:Items = Get-GroupedImages -Path $script:CurrentFolder
+    $script:Items = @(Get-GroupedImages -Path $script:CurrentFolder)
     Apply-FailedMarksToItems
     $script:PreviewCache = @{}
     $script:MetadataCache = @{}

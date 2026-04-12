@@ -160,13 +160,27 @@ $script:PreviewImage.Add_MouseLeftButtonDown({
     if ($script:PreviewZoom -le 1.0) {
         Zoom-PreviewAtPoint -HostPoint $position
     } else {
-        Reset-PreviewZoom
+        $script:IsPreviewMouseDown = $true
+        $script:PreviewMouseDownPoint = $position
+        $script:PreviewImage.CaptureMouse() | Out-Null
     }
 
     $e.Handled = $true
 })
 $script:PreviewImage.Add_MouseMove({
     param($sender, $e)
+
+    if ($script:IsPreviewMouseDown -and -not $script:IsPanningPreview -and $script:PreviewZoom -gt 1.0 -and $script:PreviewMouseDownPoint) {
+        $currentPoint = $e.GetPosition($script:PreviewHost)
+        $deltaX = [Math]::Abs($currentPoint.X - $script:PreviewMouseDownPoint.X)
+        $deltaY = [Math]::Abs($currentPoint.Y - $script:PreviewMouseDownPoint.Y)
+        if ($deltaX -ge $script:PreviewPanThreshold -or $deltaY -ge $script:PreviewPanThreshold) {
+            Start-PreviewPan -HostPoint $script:PreviewMouseDownPoint
+            Update-PreviewPan -HostPoint $currentPoint
+            $e.Handled = $true
+            return
+        }
+    }
 
     if ($script:IsPanningPreview) {
         Update-PreviewPan -HostPoint ($e.GetPosition($script:PreviewHost))
@@ -178,6 +192,17 @@ $script:PreviewImage.Add_MouseLeftButtonUp({
 
     if ($script:IsPanningPreview) {
         Stop-PreviewPan
+        $e.Handled = $true
+        return
+    }
+
+    if ($script:IsPreviewMouseDown -and $script:PreviewZoom -gt 1.0) {
+        $script:IsPreviewMouseDown = $false
+        $script:PreviewMouseDownPoint = $null
+        if ($script:PreviewImage -and $script:PreviewImage.IsMouseCaptured) {
+            $script:PreviewImage.ReleaseMouseCapture()
+        }
+        Reset-PreviewZoom
         $e.Handled = $true
     }
 })

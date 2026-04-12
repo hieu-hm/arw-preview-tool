@@ -338,7 +338,14 @@ function Refresh-FileListItems {
         return
     }
 
-    $currentItems = $script:FileList.ItemsSource
+    if ($null -ne $script:FileList.ItemsSource) {
+        try {
+            $script:FileList.Items.Refresh()
+            return
+        } catch {
+        }
+    }
+
     $script:FileList.ItemsSource = $null
     $script:FileList.ItemsSource = $script:Items
 }
@@ -1462,6 +1469,8 @@ function Reset-PreviewZoom {
     $script:PreviewScaleTransform.ScaleY = 1.0
     $script:PreviewTranslateTransform.X = 0.0
     $script:PreviewTranslateTransform.Y = 0.0
+    $script:IsPreviewMouseDown = $false
+    $script:PreviewMouseDownPoint = $null
     $script:IsPanningPreview = $false
     if ($script:PreviewImage -and $script:PreviewImage.IsMouseCaptured) {
         $script:PreviewImage.ReleaseMouseCapture()
@@ -1613,7 +1622,13 @@ function Update-PreviewPan {
 }
 
 function Stop-PreviewPan {
+    $script:IsPreviewMouseDown = $false
+    $script:PreviewMouseDownPoint = $null
     if (-not $script:IsPanningPreview) {
+        if ($script:PreviewImage -and $script:PreviewImage.IsMouseCaptured) {
+            $script:PreviewImage.ReleaseMouseCapture()
+        }
+        Set-PreviewCursor
         return
     }
 

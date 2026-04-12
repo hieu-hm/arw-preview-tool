@@ -208,6 +208,9 @@ $script:SkipPendingFailPromptOnClose = $false
 $script:ThumbnailLoadTimer = $null
 $script:ThumbnailLoadIndex = 0
 $script:ThumbnailBatchSize = 8
+$script:PreviewPreloadTimer = $null
+$script:PreviewPreloadQueue = @()
+$script:PreviewPreloadRadius = 2
 
 
 $script:FunctionsScriptPath = Join-Path $scriptRoot "app\\arw-preview.functions.ps1"

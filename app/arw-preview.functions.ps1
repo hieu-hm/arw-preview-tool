@@ -163,6 +163,26 @@ function New-FullBitmapImage {
     return $bitmap
 }
 
+function Get-OrientedBitmapImage {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+        [double]$TargetWidth,
+        [int]$MinimumDecodeWidth = 128
+    )
+
+    $bitmap = New-BitmapImage -Path $Path -TargetWidth $TargetWidth -MinimumDecodeWidth $MinimumDecodeWidth
+    $rotation = Get-BitmapRotationFromMetadata -Path $Path
+    if ($rotation -eq 0) {
+        return $bitmap
+    }
+
+    $rotateTransform = New-Object System.Windows.Media.RotateTransform($rotation)
+    $rotatedBitmap = New-Object System.Windows.Media.Imaging.TransformedBitmap($bitmap, $rotateTransform)
+    $rotatedBitmap.Freeze()
+    return $rotatedBitmap
+}
+
 function New-ShellThumbnailImage {
     param(
         [Parameter(Mandatory)]
@@ -539,7 +559,7 @@ function Get-PreviewBitmap {
     if ($Item.PreviewPath) {
         $cacheKey = "{0}|{1}|{2}" -f "preview-main", $Item.PreviewPath.ToLowerInvariant(), $script:MainPreviewDecodeWidth
         if (-not $script:PreviewCache.ContainsKey($cacheKey)) {
-            $script:PreviewCache[$cacheKey] = New-BitmapImage -Path $Item.PreviewPath -TargetWidth $script:MainPreviewDecodeWidth -MinimumDecodeWidth 256
+            $script:PreviewCache[$cacheKey] = Get-OrientedBitmapImage -Path $Item.PreviewPath -TargetWidth $script:MainPreviewDecodeWidth -MinimumDecodeWidth 256
         }
         return [pscustomobject]@{
             Bitmap = $script:PreviewCache[$cacheKey]
@@ -552,7 +572,7 @@ function Get-PreviewBitmap {
         $cacheKey = "{0}|{1}|{2}" -f "raw-direct-main", $Item.RawPath.ToLowerInvariant(), $script:StableRawPreviewSize
         if (-not $script:PreviewCache.ContainsKey($cacheKey)) {
             try {
-                $script:PreviewCache[$cacheKey] = New-BitmapImage -Path $Item.RawPath -TargetWidth $script:StableRawPreviewSize -MinimumDecodeWidth 256
+                $script:PreviewCache[$cacheKey] = Get-OrientedBitmapImage -Path $Item.RawPath -TargetWidth $script:StableRawPreviewSize -MinimumDecodeWidth 256
             } catch {
                 $fallbackKey = "{0}|{1}|{2}" -f "raw-shell-main", $Item.RawPath.ToLowerInvariant(), $script:StableRawPreviewSize
                 if (-not $script:PreviewCache.ContainsKey($fallbackKey)) {
@@ -795,6 +815,88 @@ function Start-ThumbnailLoading {
     if ($script:ThumbnailLoadIndex -lt $script:Items.Count) {
         $script:ThumbnailLoadTimer.Start()
     }
+}
+
+function Stop-PreviewPreloading {
+    if ($script:PreviewPreloadTimer) {
+        $script:PreviewPreloadTimer.Stop()
+    }
+    $script:PreviewPreloadQueue = @()
+}
+
+function Warm-PreviewCacheForItem {
+    param(
+        [Parameter(Mandatory)]
+        [object]$Item
+    )
+
+    if (-not $Item -or -not $Item.HasQuickPreview -or -not $Item.PreferredPath) {
+        return
+    }
+
+    try {
+        [void](Get-PreviewBitmap -Item $Item -TargetWidth $script:MainPreviewDecodeWidth -TargetHeight $script:MainRawPreviewSize)
+    } catch {
+    }
+}
+
+function Queue-PreviewPreloadForSelection {
+    if (-not $script:Items -or -not $script:FileList) {
+        return
+    }
+
+    Stop-PreviewPreloading
+
+    $selectedIndex = $script:FileList.SelectedIndex
+    if ($selectedIndex -lt 0 -or $selectedIndex -ge $script:Items.Count) {
+        return
+    }
+
+    $queuedIndexes = New-Object 'System.Collections.Generic.HashSet[int]'
+    $queue = New-Object System.Collections.Generic.List[object]
+
+    for ($offset = 1; $offset -le [Math]::Max(1, $script:PreviewPreloadRadius); $offset++) {
+        $nextIndex = $selectedIndex + $offset
+        if ($nextIndex -lt $script:Items.Count -and $queuedIndexes.Add($nextIndex)) {
+            [void]$queue.Add($script:Items[$nextIndex])
+        }
+
+        $prevIndex = $selectedIndex - $offset
+        if ($prevIndex -ge 0 -and $queuedIndexes.Add($prevIndex)) {
+            [void]$queue.Add($script:Items[$prevIndex])
+        }
+    }
+
+    $script:PreviewPreloadQueue = @($queue.ToArray())
+    if ($script:PreviewPreloadQueue.Count -le 0) {
+        return
+    }
+
+    if (-not $script:PreviewPreloadTimer) {
+        $script:PreviewPreloadTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:PreviewPreloadTimer.Interval = [TimeSpan]::FromMilliseconds(35)
+        $script:PreviewPreloadTimer.Add_Tick({
+            if (-not $script:PreviewPreloadQueue -or $script:PreviewPreloadQueue.Count -le 0) {
+                Stop-PreviewPreloading
+                return
+            }
+
+            $nextItem = $script:PreviewPreloadQueue[0]
+            if ($script:PreviewPreloadQueue.Count -gt 1) {
+                $script:PreviewPreloadQueue = @($script:PreviewPreloadQueue[1..($script:PreviewPreloadQueue.Count - 1)])
+            } else {
+                $script:PreviewPreloadQueue = @()
+            }
+
+            Warm-PreviewCacheForItem -Item $nextItem
+
+            if (-not $script:PreviewPreloadQueue -or $script:PreviewPreloadQueue.Count -le 0) {
+                Stop-PreviewPreloading
+            }
+        })
+    }
+
+    $script:PreviewPreloadTimer.Start()
 }
 
 function Get-ShellExtendedProperty {
@@ -1556,6 +1658,7 @@ function Show-NoPreview {
 
 function Update-Preview {
     $item = $script:FileList.SelectedItem
+    Stop-PreviewPreloading
     if ($item -and $item.PreferredPath) {
         $script:LastPreferredPath = $item.PreferredPath
     }
@@ -1585,6 +1688,7 @@ function Update-Preview {
         $script:EmptyText.Visibility = "Collapsed"
         $script:RenderedPreviewKey = $preview.CacheKey
         Reset-PreviewZoom
+        Flush-Ui
 
         if ($script:ShouldRestoreZoomForSelection -and $script:PendingRestorePreviewZoom -gt 1.0) {
             Apply-PreviewZoomCentered -TargetZoom $script:PendingRestorePreviewZoom
@@ -1606,6 +1710,7 @@ function Update-Preview {
         $exifDetails = Get-ExifDetails -Item $item
 
         Set-StatusText -Details $details -Source $source -Exif $exifDetails.Summary -Analysis "" -Overlay $exifDetails.Overlay
+        Queue-PreviewPreloadForSelection
         Set-AppStatus -Status "Ready"
         Save-AppSettings
     } catch {
@@ -1621,6 +1726,7 @@ function Refresh-Items {
 
     $script:CurrentFolder = [System.IO.Path]::GetFullPath($Path)
     Stop-ThumbnailLoading
+    Stop-PreviewPreloading
     Set-AppStatus -Status "Scanning folder..."
     Flush-Ui
     $script:Items = Get-GroupedImages -Path $script:CurrentFolder

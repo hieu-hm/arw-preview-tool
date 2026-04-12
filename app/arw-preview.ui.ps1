@@ -191,6 +191,7 @@ $script:Window.Add_Closing({
 
     if ($script:SkipPendingFailPromptOnClose) {
         Stop-ThumbnailLoading
+        Stop-PreviewPreloading
         Save-AppSettings
         return
     }
@@ -198,6 +199,7 @@ $script:Window.Add_Closing({
     $pendingFailedItems = Get-PendingFailedItems
     if ($pendingFailedItems.Count -le 0) {
         Stop-ThumbnailLoading
+        Stop-PreviewPreloading
         Save-AppSettings
         return
     }
@@ -209,6 +211,7 @@ $script:Window.Add_Closing({
         "close_anyway" {
             $script:SkipPendingFailPromptOnClose = $true
             Stop-ThumbnailLoading
+            Stop-PreviewPreloading
             Save-AppSettings
             $script:Window.Dispatcher.BeginInvoke([action]{
                 $script:Window.Close()
@@ -220,6 +223,7 @@ $script:Window.Add_Closing({
                 if ($moveSucceeded) {
                     $script:SkipPendingFailPromptOnClose = $true
                     Stop-ThumbnailLoading
+                    Stop-PreviewPreloading
                     Save-AppSettings
                     $script:Window.Dispatcher.BeginInvoke([action]{
                         $script:Window.Close()

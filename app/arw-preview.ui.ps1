@@ -110,10 +110,12 @@ if ($script:ShowOverlayCheckBox) {
 if ($script:FileList) {
     $script:FileList.Add_SelectionChanged({ Update-Preview })
     $script:FileList.Add_PreviewKeyDown({
-        switch ($_.Key) {
+        param($sender, $e)
+
+        switch ($e.Key) {
             "Delete" {
                 Toggle-FailSelection
-                $_.Handled = $true
+                $e.Handled = $true
             }
         }
     })
@@ -138,14 +140,16 @@ $script:InfoPanelBorder.Add_SizeChanged({
     }
 })
 $script:PreviewImage.Add_MouseLeftButtonDown({
+    param($sender, $e)
+
     if (-not $script:PreviewImage.Source) {
         return
     }
 
-    $position = $_.GetPosition($script:PreviewHost)
-    if ($_.ClickCount -ge 2) {
+    $position = $e.GetPosition($script:PreviewHost)
+    if ($e.ClickCount -ge 2) {
         Reset-PreviewZoom
-        $_.Handled = $true
+        $e.Handled = $true
         return
     }
 
@@ -155,34 +159,42 @@ $script:PreviewImage.Add_MouseLeftButtonDown({
         Start-PreviewPan -HostPoint $position
     }
 
-    $_.Handled = $true
+    $e.Handled = $true
 })
 $script:PreviewImage.Add_MouseMove({
+    param($sender, $e)
+
     if ($script:IsPanningPreview) {
-        Update-PreviewPan -HostPoint ($_.GetPosition($script:PreviewHost))
-        $_.Handled = $true
+        Update-PreviewPan -HostPoint ($e.GetPosition($script:PreviewHost))
+        $e.Handled = $true
     }
 })
 $script:PreviewImage.Add_MouseLeftButtonUp({
+    param($sender, $e)
+
     if ($script:IsPanningPreview) {
         Stop-PreviewPan
-        $_.Handled = $true
+        $e.Handled = $true
     }
 })
 $script:PreviewImage.Add_LostMouseCapture({ Stop-PreviewPan })
 $script:PreviewHost.Add_MouseWheel({
+    param($sender, $e)
+
     if (-not $script:PreviewImage.Source) {
         return
     }
 
-    Step-PreviewZoomAtPoint -HostPoint ($_.GetPosition($script:PreviewHost)) -WheelDelta $_.Delta
-    $_.Handled = $true
+    Step-PreviewZoomAtPoint -HostPoint ($e.GetPosition($script:PreviewHost)) -WheelDelta $e.Delta
+    $e.Handled = $true
 })
 $script:Window.Add_PreviewKeyDown({
-    switch ($_.Key) {
+    param($sender, $e)
+
+    switch ($e.Key) {
         "Escape" {
             Reset-PreviewZoom
-            $_.Handled = $true
+            $e.Handled = $true
         }
     }
 })

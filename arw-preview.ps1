@@ -205,6 +205,9 @@ $script:FailDestinationFolder = if ($savedFailDestinationFolder) { $savedFailDes
 $script:FailedMarksByFolder = @{}
 $script:ShowPreviewOverlay = [bool]$savedShowPreviewOverlay
 $script:SkipPendingFailPromptOnClose = $false
+$script:ThumbnailLoadTimer = $null
+$script:ThumbnailLoadIndex = 0
+$script:ThumbnailBatchSize = 8
 
 
 $script:FunctionsScriptPath = Join-Path $scriptRoot "app\\arw-preview.functions.ps1"

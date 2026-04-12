@@ -707,17 +707,93 @@ function Get-ThumbnailBitmap {
     return $null
 }
 
-function Set-ThumbnailData {
-    $total = $script:Items.Count
-    for ($index = 0; $index -lt $total; $index++) {
-        if ($total -gt 0 -and ($index -eq 0 -or (($index + 1) % 24) -eq 0 -or $index -eq ($total - 1))) {
-            Set-AppStatus -Status ("Building thumbnails... {0}/{1}" -f ($index + 1), $total)
-            Flush-Ui
-        }
+function Stop-ThumbnailLoading {
+    if ($script:ThumbnailLoadTimer) {
+        $script:ThumbnailLoadTimer.Stop()
+    }
+}
 
+function Update-ThumbnailLoadingStatus {
+    $total = if ($script:Items) { $script:Items.Count } else { 0 }
+    if ($total -le 0) {
+        Set-AppStatus -Status "Ready"
+        return
+    }
+
+    $completed = [Math]::Min($script:ThumbnailLoadIndex, $total)
+    if ($completed -ge $total) {
+        Set-AppStatus -Status "Ready"
+    } else {
+        Set-AppStatus -Status ("Building thumbnails... {0}/{1}" -f $completed, $total)
+    }
+}
+
+function Initialize-ThumbnailState {
+    if (-not $script:Items) {
+        return
+    }
+
+    foreach ($item in $script:Items) {
+        $item | Add-Member -NotePropertyName ThumbnailBitmap -NotePropertyValue $null -Force
+    }
+}
+
+function Load-NextThumbnailBatch {
+    if (-not $script:Items) {
+        Stop-ThumbnailLoading
+        return
+    }
+
+    $total = $script:Items.Count
+    if ($script:ThumbnailLoadIndex -ge $total) {
+        Stop-ThumbnailLoading
+        Update-ThumbnailLoadingStatus
+        return
+    }
+
+    $batchEnd = [Math]::Min($script:ThumbnailLoadIndex + [Math]::Max(1, $script:ThumbnailBatchSize), $total)
+    for ($index = $script:ThumbnailLoadIndex; $index -lt $batchEnd; $index++) {
         $item = $script:Items[$index]
-        $thumbnail = Get-ThumbnailBitmap -Item $item
-        $item | Add-Member -NotePropertyName ThumbnailBitmap -NotePropertyValue $thumbnail -Force
+        if ($null -eq $item.ThumbnailBitmap) {
+            $thumbnail = Get-ThumbnailBitmap -Item $item
+            $item | Add-Member -NotePropertyName ThumbnailBitmap -NotePropertyValue $thumbnail -Force
+        }
+    }
+
+    $script:ThumbnailLoadIndex = $batchEnd
+    if ($script:FileList) {
+        $script:FileList.Items.Refresh()
+    }
+
+    Update-ThumbnailLoadingStatus
+
+    if ($script:ThumbnailLoadIndex -ge $total) {
+        Stop-ThumbnailLoading
+    }
+}
+
+function Start-ThumbnailLoading {
+    Stop-ThumbnailLoading
+    Initialize-ThumbnailState
+    $script:ThumbnailLoadIndex = 0
+
+    if (-not $script:Items -or $script:Items.Count -le 0) {
+        Set-AppStatus -Status "Ready"
+        return
+    }
+
+    if (-not $script:ThumbnailLoadTimer) {
+        $script:ThumbnailLoadTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:ThumbnailLoadTimer.Interval = [TimeSpan]::FromMilliseconds(25)
+        $script:ThumbnailLoadTimer.Add_Tick({
+            Load-NextThumbnailBatch
+        })
+    }
+
+    Update-ThumbnailLoadingStatus
+    Load-NextThumbnailBatch
+    if ($script:ThumbnailLoadIndex -lt $script:Items.Count) {
+        $script:ThumbnailLoadTimer.Start()
     }
 }
 
@@ -1544,6 +1620,7 @@ function Refresh-Items {
     )
 
     $script:CurrentFolder = [System.IO.Path]::GetFullPath($Path)
+    Stop-ThumbnailLoading
     Set-AppStatus -Status "Scanning folder..."
     Flush-Ui
     $script:Items = Get-GroupedImages -Path $script:CurrentFolder
@@ -1551,12 +1628,12 @@ function Refresh-Items {
     $script:PreviewCache = @{}
     $script:MetadataCache = @{}
     $script:AnalysisCache = @{}
-    Set-ThumbnailData
     Update-FailFolderText
     $script:CountText.Text = "{0} grouped images" -f $script:Items.Count
     $script:Window.Title = "ARW Quick Preview - $($script:CurrentFolder)"
     $script:RenderedPreviewKey = $null
     Refresh-FileListItems
+    Start-ThumbnailLoading
     Reset-PreviewZoom
 
     $preferredSelection = if ($script:PendingRestoreSelectionPath) {

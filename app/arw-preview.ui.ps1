@@ -234,7 +234,21 @@ $script:Window.Add_Closing({
 })
 
 try {
-    Refresh-Items -Path $FolderPath
+    if (-not [string]::IsNullOrWhiteSpace($FolderPath) -and (Test-Path -LiteralPath $FolderPath -PathType Container)) {
+        Refresh-Items -Path $FolderPath
+    } else {
+        $script:CurrentFolder = $null
+        if ($script:CountText) {
+            $script:CountText.Text = "No folder selected"
+        }
+        if ($script:Window) {
+            $script:Window.Title = "ARW Quick Preview"
+        }
+        Update-FailFolderText
+        Show-NoPreview -Message "No folder selected. Use Browse Folder to open a folder." -Item $null
+        Set-AppStatus -Status "No folder selected."
+    }
+
     [void]$script:Window.ShowDialog()
 } catch {
     [System.Windows.MessageBox]::Show($_.Exception.Message, "ARW Quick Preview") | Out-Null

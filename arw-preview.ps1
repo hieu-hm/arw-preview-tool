@@ -144,8 +144,6 @@ if (Test-Path -LiteralPath $script:SettingsPath -PathType Leaf) {
 if ([string]::IsNullOrWhiteSpace($FolderPath)) {
     if ($savedFolderPath -and (Test-Path -LiteralPath $savedFolderPath -PathType Container)) {
         $FolderPath = $savedFolderPath
-    } else {
-        $FolderPath = Join-Path $scriptRoot "2025-03-03"
     }
 }
 
@@ -228,6 +226,10 @@ if (-not (Test-Path -LiteralPath $script:MainWindowXamlPath -PathType Leaf)) {
 . $script:FunctionsScriptPath
 
 if ($ScanOnly) {
+    if ([string]::IsNullOrWhiteSpace($FolderPath)) {
+        throw "FolderPath is required when using -ScanOnly."
+    }
+
     $items = Get-GroupedImages -Path $FolderPath
     $items | ForEach-Object {
         [pscustomobject]@{

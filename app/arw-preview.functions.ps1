@@ -1801,32 +1801,202 @@ function Refresh-Items {
     Save-AppSettings
 }
 
-function Select-Folder {
-    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = "Choose a folder that contains ARW/JPG pairs"
+function Show-FolderPathDialog {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Title,
+        [Parameter(Mandatory)]
+        [string]$Prompt,
+        [string]$InitialPath
+    )
 
-    if ($script:CurrentFolder -and (Test-Path -LiteralPath $script:CurrentFolder -PathType Container)) {
-        $dialog.SelectedPath = $script:CurrentFolder
+    [xml]$dialogXaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="$Title"
+        Width="640"
+        Height="180"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="#FF232323"
+        Foreground="#FFF5F5F5">
+  <Grid Margin="18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock x:Name="PromptText"
+               FontSize="14"
+               TextWrapping="Wrap"
+               Foreground="#FFD8D8D8" />
+
+    <Grid Grid.Row="1"
+          Margin="0,12,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBox x:Name="PathTextBox"
+               Grid.Column="0"
+               MinWidth="420"
+               Padding="8,6"
+               Background="#FF101010"
+               BorderBrush="#FF404040"
+               Foreground="#FFF5F5F5" />
+
+      <Button x:Name="BrowseButton"
+              Grid.Column="1"
+              Margin="10,0,0,0"
+              Padding="14,8"
+              Background="#FF2B5D8A"
+              BorderBrush="#FF2B5D8A"
+              Foreground="White"
+              Content="Browse..." />
+    </Grid>
+
+    <StackPanel Grid.Row="2"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Margin="0,14,0,0">
+      <Button x:Name="CancelButton"
+              Content="Cancel"
+              IsCancel="True"
+              MinWidth="90"
+              Padding="12,8"
+              Margin="0,0,8,0"
+              Background="#FF444444"
+              BorderBrush="#FF444444"
+              Foreground="White" />
+      <Button x:Name="OkButton"
+              Content="OK"
+              IsDefault="True"
+              MinWidth="90"
+              Padding="12,8"
+              Background="#FF2B5D8A"
+              BorderBrush="#FF2B5D8A"
+              Foreground="White" />
+    </StackPanel>
+  </Grid>
+</Window>
+"@
+
+    $reader = New-Object System.Xml.XmlNodeReader $dialogXaml
+    $dialog = [Windows.Markup.XamlReader]::Load($reader)
+    if ($script:Window -and $script:Window.IsLoaded) {
+        $dialog.Owner = $script:Window
     }
 
-    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        Refresh-Items -Path $dialog.SelectedPath
+    $promptText = $dialog.FindName("PromptText")
+    $pathTextBox = $dialog.FindName("PathTextBox")
+    $browseButton = $dialog.FindName("BrowseButton")
+    $cancelButton = $dialog.FindName("CancelButton")
+    $okButton = $dialog.FindName("OkButton")
+
+    if ($promptText) {
+        $promptText.Text = $Prompt
+    }
+    if ($pathTextBox -and $InitialPath) {
+        $pathTextBox.Text = $InitialPath
+        $pathTextBox.SelectAll()
+    }
+
+    if ($browseButton -and $pathTextBox) {
+        $browseButton.Add_Click({
+            $browser = New-Object System.Windows.Forms.FolderBrowserDialog
+            $candidatePath = $pathTextBox.Text
+            if (-not [string]::IsNullOrWhiteSpace($candidatePath) -and (Test-Path -LiteralPath $candidatePath -PathType Container)) {
+                $browser.SelectedPath = [System.IO.Path]::GetFullPath($candidatePath)
+            } elseif ($script:CurrentFolder -and (Test-Path -LiteralPath $script:CurrentFolder -PathType Container)) {
+                $browser.SelectedPath = $script:CurrentFolder
+            }
+
+            if ($browser.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+                $pathTextBox.Text = [System.IO.Path]::GetFullPath($browser.SelectedPath)
+                $pathTextBox.Focus() | Out-Null
+                $pathTextBox.SelectAll()
+            }
+        })
+    }
+
+    if ($cancelButton) {
+        $cancelButton.Add_Click({
+            $dialog.DialogResult = $false
+            $dialog.Close()
+        })
+    }
+
+    if ($okButton -and $pathTextBox) {
+        $okButton.Add_Click({
+            $candidatePath = $pathTextBox.Text.Trim()
+            if ([string]::IsNullOrWhiteSpace($candidatePath)) {
+                [System.Windows.MessageBox]::Show("Please enter or browse to a folder path.", $Title) | Out-Null
+                $pathTextBox.Focus() | Out-Null
+                return
+            }
+
+            if (-not (Test-Path -LiteralPath $candidatePath -PathType Container)) {
+                [System.Windows.MessageBox]::Show("Folder not found:`n$candidatePath", $Title) | Out-Null
+                $pathTextBox.Focus() | Out-Null
+                return
+            }
+
+            $dialog.Tag = [System.IO.Path]::GetFullPath($candidatePath)
+            $dialog.DialogResult = $true
+            $dialog.Close()
+        })
+    }
+
+    if ($pathTextBox) {
+        $dialog.Add_Loaded({
+            $pathTextBox.Focus() | Out-Null
+            if (-not [string]::IsNullOrWhiteSpace($pathTextBox.Text)) {
+                $pathTextBox.SelectAll()
+            }
+        })
+    }
+
+    $result = $dialog.ShowDialog()
+    if ($result -eq $true -and -not [string]::IsNullOrWhiteSpace([string]$dialog.Tag)) {
+        return [string]$dialog.Tag
+    }
+
+    return $null
+}
+
+function Select-Folder {
+    $initialPath = if ($script:CurrentFolder -and (Test-Path -LiteralPath $script:CurrentFolder -PathType Container)) {
+        $script:CurrentFolder
+    } else {
+        $null
+    }
+
+    $selectedPath = Show-FolderPathDialog `
+        -Title "Browse Folder" `
+        -Prompt "Paste a folder path or browse to a folder that contains ARW/JPG pairs." `
+        -InitialPath $initialPath
+
+    if ($selectedPath) {
+        Refresh-Items -Path $selectedPath
     }
 }
 
 function Select-FailFolder {
-    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = "Choose a folder where rejected image groups should be moved"
-
-    $selectedPath = Get-ActiveFailFolderPath
-    if ($selectedPath -and (Test-Path -LiteralPath $selectedPath -PathType Container)) {
-        $dialog.SelectedPath = $selectedPath
-    } elseif ($script:CurrentFolder -and (Test-Path -LiteralPath $script:CurrentFolder -PathType Container)) {
-        $dialog.SelectedPath = $script:CurrentFolder
+    $initialPath = Get-ActiveFailFolderPath
+    if (-not ($initialPath -and (Test-Path -LiteralPath $initialPath -PathType Container)) -and $script:CurrentFolder -and (Test-Path -LiteralPath $script:CurrentFolder -PathType Container)) {
+        $initialPath = $script:CurrentFolder
     }
 
-    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        $script:FailDestinationFolder = [System.IO.Path]::GetFullPath($dialog.SelectedPath)
+    $selectedPath = Show-FolderPathDialog `
+        -Title "Reject Folder" `
+        -Prompt "Paste a folder path or browse to a folder where rejected image groups should be moved." `
+        -InitialPath $initialPath
+
+    if ($selectedPath) {
+        $script:FailDestinationFolder = [System.IO.Path]::GetFullPath($selectedPath)
         Update-FailFolderText
         Save-AppSettings
         Set-AppStatus -Status ("Reject folder set: {0}" -f $script:FailDestinationFolder)

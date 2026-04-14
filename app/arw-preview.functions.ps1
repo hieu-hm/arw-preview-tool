@@ -1,4 +1,4 @@
-﻿function Get-GroupedImages {
+function Get-GroupedImages {
     param(
         [Parameter(Mandatory)]
         [string]$Path
@@ -215,6 +215,83 @@ function New-ShellThumbnailImage {
         if ($hBitmap -ne [IntPtr]::Zero) {
             [void][NativeShell]::DeleteObject($hBitmap)
         }
+    }
+}
+
+function Get-DngEmbeddedJpegPreview {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+        [double]$TargetWidth
+    )
+
+    try {
+        $cacheKey = "{0}|{1}|{2}" -f "dng-wic", $Path.ToLowerInvariant(), [int]$TargetWidth
+        if ($script:DngPreviewCache -and $script:DngPreviewCache.ContainsKey($cacheKey)) {
+            return $script:DngPreviewCache[$cacheKey]
+        }
+
+        # Decode DNG via WIC (Adobe DNG Codec installed)
+        # Limit decode width for speed - full quality available at zoom
+        $decodeWidth = [int][Math]::Max(256, [Math]::Min(1280, [Math]::Round($TargetWidth)))
+        $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
+        $bitmap.BeginInit()
+        $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+        $bitmap.UriSource = [Uri]$Path
+        $bitmap.DecodePixelWidth = $decodeWidth
+        $bitmap.EndInit()
+
+        # Normalize DPI to 96 so 1 image pixel = 1 screen pixel at 100% zoom
+        if ($bitmap.DpiX -ne 96.0 -or $bitmap.DpiY -ne 96.0) {
+            $formatConverted = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap
+            $formatConverted.BeginInit()
+            $formatConverted.Source = $bitmap
+            $formatConverted.DestinationFormat = [System.Windows.Media.PixelFormats]::Pbgra32
+            $formatConverted.DestinationDpiX = 96.0
+            $formatConverted.DestinationDpiY = 96.0
+            $formatConverted.EndInit()
+            $formatConverted.Freeze()
+            $bitmap = $formatConverted
+        } else {
+            $bitmap.Freeze()
+        }
+
+        if (-not $script:DngPreviewCache) { $script:DngPreviewCache = @{} }
+        $script:DngPreviewCache[$cacheKey] = $bitmap
+        return $bitmap
+    } catch {
+        return $null
+    }
+}
+
+function Get-DngFullQualityPreview {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+        [double]$TargetWidth
+    )
+
+    try {
+        $cacheKey = "{0}|{1}|{2}" -f "dng-wic-full", $Path.ToLowerInvariant(), [int]$TargetWidth
+        if ($script:DngPreviewCache -and $script:DngPreviewCache.ContainsKey($cacheKey)) {
+            return $script:DngPreviewCache[$cacheKey]
+        }
+
+        # Full quality decode for 100% zoom view
+        $decodeWidth = [int][Math]::Max(512, [Math]::Min(8192, [Math]::Round($TargetWidth)))
+        $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
+        $bitmap.BeginInit()
+        $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+        $bitmap.UriSource = [Uri]$Path
+        $bitmap.DecodePixelWidth = $decodeWidth
+        $bitmap.EndInit()
+        $bitmap.Freeze()
+
+        if (-not $script:DngPreviewCache) { $script:DngPreviewCache = @{} }
+        $script:DngPreviewCache[$cacheKey] = $bitmap
+        return $bitmap
+    } catch {
+        return $null
     }
 }
 
@@ -583,6 +660,30 @@ function Get-PreviewBitmap {
     }
 
     if ($Item.RawPath) {
+        $rawExtension = [System.IO.Path]::GetExtension($Item.RawPath).ToLowerInvariant()
+        
+        # For DNG files, try to extract the embedded high-quality JPEG preview first
+        if ($rawExtension -eq ".dng") {
+            $dngKey = "{0}|{1}|{2}" -f "dng-embedded-main", $Item.RawPath.ToLowerInvariant(), $script:StableRawPreviewSize
+            if (-not $script:PreviewCache.ContainsKey($dngKey)) {
+                $embeddedPreview = Get-DngEmbeddedJpegPreview -Path $Item.RawPath -TargetWidth $script:StableRawPreviewSize
+                if ($null -ne $embeddedPreview) {
+                    $script:PreviewCache[$dngKey] = $embeddedPreview
+                    return [pscustomobject]@{
+                        Bitmap = $script:PreviewCache[$dngKey]
+                        Source = "DNG embedded preview: {0}" -f $Item.RawPath
+                        CacheKey = $dngKey
+                    }
+                }
+            } else {
+                return [pscustomobject]@{
+                    Bitmap = $script:PreviewCache[$dngKey]
+                    Source = "DNG embedded preview: {0}" -f $Item.RawPath
+                    CacheKey = $dngKey
+                }
+            }
+        }
+        
         $cacheKey = "{0}|{1}|{2}" -f "raw-direct-main", $Item.RawPath.ToLowerInvariant(), $script:StableRawPreviewSize
         if (-not $script:PreviewCache.ContainsKey($cacheKey)) {
             try {
@@ -628,6 +729,27 @@ function Get-AnalysisBitmap {
     }
 
     if ($Item.RawPath) {
+        $rawExtension = [System.IO.Path]::GetExtension($Item.RawPath).ToLowerInvariant()
+        
+        # For DNG files, try embedded preview for analysis too
+        if ($rawExtension -eq ".dng") {
+            $dngKey = "{0}|{1}|{2}" -f "analysis-dng-embedded", $Item.RawPath.ToLowerInvariant(), $script:AnalysisPreviewSize
+            if (-not $script:PreviewCache.ContainsKey($dngKey)) {
+                $embeddedPreview = Get-DngEmbeddedJpegPreview -Path $Item.RawPath -TargetWidth $script:AnalysisPreviewSize
+                if ($null -ne $embeddedPreview) {
+                    return [pscustomobject]@{
+                        Bitmap = $embeddedPreview
+                        CacheKey = $dngKey
+                    }
+                }
+            } else {
+                return [pscustomobject]@{
+                    Bitmap = $script:PreviewCache[$dngKey]
+                    CacheKey = $dngKey
+                }
+            }
+        }
+        
         $cacheKey = "{0}|{1}|{2}" -f "analysis-raw", $Item.RawPath.ToLowerInvariant(), $script:AnalysisPreviewSize
         if (-not $script:PreviewCache.ContainsKey($cacheKey)) {
             try {
@@ -674,6 +796,31 @@ function Get-100PercentPreviewBitmap {
     }
 
     if ($Item.RawPath) {
+        $rawExtension = [System.IO.Path]::GetExtension($Item.RawPath).ToLowerInvariant()
+
+        # For DNG files, use full quality decode only at 100% zoom
+        if ($rawExtension -eq ".dng") {
+            $dngKey = "{0}|{1}" -f "dng-wic-full-100pct", $Item.RawPath.ToLowerInvariant()
+            if (-not $script:DngPreviewCache -or -not $script:DngPreviewCache.ContainsKey($dngKey)) {
+                $fullPreview = Get-DngFullQualityPreview -Path $Item.RawPath -TargetWidth 8192
+                if ($null -ne $fullPreview) {
+                    if (-not $script:DngPreviewCache) { $script:DngPreviewCache = @{} }
+                    $script:DngPreviewCache[$dngKey] = $fullPreview
+                    return [pscustomobject]@{
+                        Bitmap = $script:DngPreviewCache[$dngKey]
+                        Source = "DNG full quality preview 100%: {0}" -f $Item.RawPath
+                        CacheKey = $dngKey
+                    }
+                }
+            } else {
+                return [pscustomobject]@{
+                    Bitmap = $script:DngPreviewCache[$dngKey]
+                    Source = "DNG full quality preview 100%: {0}" -f $Item.RawPath
+                    CacheKey = $dngKey
+                }
+            }
+        }
+
         $cacheKey = "{0}|{1}" -f "raw-native-full", $Item.RawPath.ToLowerInvariant()
         if (-not $script:PreviewCache.ContainsKey($cacheKey)) {
             $script:PreviewCache[$cacheKey] = Get-OrientedFullBitmapImage -Path $Item.RawPath

@@ -169,6 +169,7 @@ $script:PreviewHost = $null
 $script:PreviewCache = @{}
 $script:MetadataCache = @{}
 $script:AnalysisCache = @{}
+$script:DngPreviewCache = @{}
 $script:ShellApp = $null
 $script:RenderedPreviewKey = $null
 $script:PreviewScaleTransform = $null
